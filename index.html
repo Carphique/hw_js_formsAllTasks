@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Відмітка присутніх + Бронювання квитків</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;margin:16px;background:#f6f7fb;color:#111}
+    header{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .tabs{display:flex;gap:8px}
+    .tab{padding:8px 12px;border-radius:8px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08);cursor:pointer}
+    .tab.active{background:#eef2ff}
+    .card{background:#fff;padding:12px;border-radius:10px;box-shadow:0 6px 18px rgba(22,25,50,.06);margin-bottom:12px}
+    label{display:block;margin:6px 0}
+    .students{display:flex;flex-wrap:wrap;gap:8px}
+    .students label{background:#f0f4ff;padding:6px 10px;border-radius:8px}
+    .seat{width:36px;height:36px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;margin:4px;border:1px solid #d6d9e6;cursor:pointer}
+    .seat.booked{background:#ffdce0;border-color:#ffb3b9}
+    .seat.selected{background:#d6f5d6}
+    .seats{display:grid;grid-template-columns:repeat(8,40px);gap:6px}
+    .list{max-height:240px;overflow:auto;padding:6px;border:1px dashed #e6e9f0;border-radius:8px}
+    button{padding:8px 12px;border-radius:8px;border:0;cursor:pointer}
+    .btn-primary{background:#4f46e5;color:#fff}
+    .btn-ghost{background:transparent;border:1px solid #ddd}
+    .row{display:flex;gap:12px;align-items:center}
+    small{color:#666}
+    pre{white-space:pre-wrap;background:#0f172a;color:#dbeafe;padding:8px;border-radius:6px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Форми: відмітка присутніх та бронювання квитків</h1>
+    <div style="margin-left:auto" class="tabs">
+      <div id="tab-att" class="tab active">Присутні</div>
+      <div id="tab-ticket" class="tab">Квитки</div>
+    </div>
+  </header>
+
+  <main>
+    <section id="att-section" class="card">
+      <h2>Відмітка присутніх</h2>
+      <div class="row">
+        <label>Група:
+          <select id="groupSelect"></select>
+        </label>
+        <label>Пара:
+          <select id="pairSelect"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+        </label>
+        <label>Тема заняття:
+          <input id="topicInput" placeholder="Тема" />
+        </label>
+        <button id="loadStudents" class="btn-primary">Показати студентів</button>
+      </div>
+
+      <div id="studentsWrap" style="margin-top:12px;display:none">
+        <div class="students" id="studentsList"></div>
+        <div style="margin-top:10px">
+          <button id="saveAttendance" class="btn-primary">Зберегти відмітку</button>
+          <button id="viewAttendances" class="btn-ghost">Переглянути збережені</button>
+        </div>
+      </div>
+
+      <div id="attendanceSaved" style="margin-top:10px"></div>
+      <div id="attView" style="margin-top:12px;display:none" class="card">
+        <h3>Збережені пари</h3>
+        <div id="attList" class="list"></div>
+      </div>
+    </section>
+
+    <section id="ticket-section" class="card" style="display:none">
+      <h2>Бронювання квитків на поїзд</h2>
+      <div class="row">
+        <label>Напрямок:
+          <select id="routeSelect"></select>
+        </label>
+        <label>Дата поїздки:
+          <input id="tripDate" type="date" />
+        </label>
+        <button id="loadSeats" class="btn-primary">Показати місця</button>
+        <button id="viewBookings" class="btn-ghost">Переглянути броні</button>
+      </div>
+
+      <div id="seatsWrap" style="margin-top:12px;display:none">
+        <div id="seatsGrid" class="seats"></div>
+        <div style="margin-top:10px">
+          <button id="bookSelected" class="btn-primary">Забронювати вибрані</button>
+        </div>
+      </div>
+
+      <div id="bookingSaved" style="margin-top:10px"></div>
+      <div id="bookView" style="margin-top:12px;display:none" class="card">
+        <h3>Збережені броні</h3>
+        <div id="bookList" class="list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const groups = {
+      'KS-01': ['Анна', 'Богдан', 'Віра', 'Ганна', 'Дмитро', 'Єва'],
+      'KS-02': ['Іван', 'Катерина', 'Леся', 'Марко', 'Наталя'],
+      'KS-03': ['Олег', 'Петро', 'Роман', 'Світлана']
+    };
+
+    const routes = [
+      { id: 'Kiev-Lviv', name: 'Київ — Львів', seats: 48 },
+      { id: 'Kiev-Odessa', name: 'Київ — Одеса', seats: 32 },
+      { id: 'Kyiv-Kharkiv', name: 'Київ — Харків', seats: 40 }
+    ];
+
+    const bookings = [];
+
+    const attendances = [];
+
+    const groupSelect = document.getElementById('groupSelect');
+    const routeSelect = document.getElementById('routeSelect');
+
+    Object.keys(groups).forEach(g => {
+      const o = document.createElement('option'); o.value = g; o.textContent = g; groupSelect.appendChild(o);
+    });
+
+    routes.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; routeSelect.appendChild(o); });
+
+    document.getElementById('tab-att').addEventListener('click', ()=>{showTab('att')});
+    document.getElementById('tab-ticket').addEventListener('click', ()=>{showTab('ticket')});
+    function showTab(t){
+      document.getElementById('tab-att').classList.toggle('active', t==='att');
+      document.getElementById('tab-ticket').classList.toggle('active', t==='ticket');
+      document.getElementById('att-section').style.display = t==='att'?'' : 'none';
+      document.getElementById('ticket-section').style.display = t==='ticket'?'' : 'none';
+    }
+
+    document.getElementById('loadStudents').addEventListener('click', ()=>{
+      const g = groupSelect.value; const list = groups[g] || [];
+      const studentsList = document.getElementById('studentsList'); studentsList.innerHTML='';
+      list.forEach((name, idx)=>{
+        const id = `s_${g}_${idx}`;
+        const label = document.createElement('label');
+        label.innerHTML = `<input type="checkbox" id="${id}" value="${name}"> ${name}`;
+        studentsList.appendChild(label);
+      });
+      document.getElementById('studentsWrap').style.display = list.length? '' : 'none';
+    });
+
+    document.getElementById('saveAttendance').addEventListener('click', ()=>{
+      const g = groupSelect.value; const pair = document.getElementById('pairSelect').value; const topic = document.getElementById('topicInput').value || 'Без теми';
+      const list = groups[g] || [];
+      const present = list.filter((_, idx)=>document.getElementById(`s_${g}_${idx}`)?.checked);
+      const entry = { group: g, pair, topic, present, date: (new Date()).toLocaleString() };
+      attendances.push(entry);
+      
+      localStorage.setItem('attendances', JSON.stringify(attendances));
+      document.getElementById('attendanceSaved').innerHTML = `Збережено: ${present.length} присутніх.`;
+    });
+
+    document.getElementById('viewAttendances').addEventListener('click', ()=>{
+      const v = document.getElementById('attView'); const list = document.getElementById('attList');
+      v.style.display = v.style.display==='none'? '' : 'none';
+      renderAttendances();
+    });
+
+    function renderAttendances(){
+      const list = document.getElementById('attList'); list.innerHTML = '';
+      const data = JSON.parse(localStorage.getItem('attendances')||'[]').concat(attendances).slice(0,1000);
+      if(!data.length) { list.innerHTML = '<small>Нема збережених відміток</small>'; return }
+      data.forEach((a,i)=>{
+        const el = document.createElement('div'); el.style.padding='6px 0';
+        el.innerHTML = `<b>${i+1}. ${a.group} — пара ${a.pair}</b> <small>(${a.date})</small><div>Тема: ${a.topic}</div><div>Присутні: ${a.present.join(', ')||'<em>нічого</em>'}</div>`;
+        list.appendChild(el);
+      });
+    }
+
+    try{ const persisted = JSON.parse(localStorage.getItem('attendances')||'[]'); if(persisted.length) persisted.forEach(x=>attendances.push(x)); } catch(e){}
+
+    let currentSeats = []; 
+    document.getElementById('loadSeats').addEventListener('click', ()=>{
+      const routeId = routeSelect.value; const route = routes.find(r=>r.id===routeId);
+      const seatsCount = route?.seats || 32;
+ 
+      const seatsGrid = document.getElementById('seatsGrid'); seatsGrid.innerHTML=''; currentSeats = Array(seatsCount).fill(false);
+
+      const date = document.getElementById('tripDate').value;
+      const booked = bookings.filter(b=>b.routeId===routeId && b.date===date).flatMap(b=>b.seats)||[];
+      for(let i=1;i<=seatsCount;i++){
+        const s = document.createElement('div'); s.className='seat'; s.textContent = i;
+        if(booked.includes(i)) { s.classList.add('booked'); }
+        s.dataset.seat = i;
+        s.addEventListener('click', ()=>{
+          if(s.classList.contains('booked')) return;
+          const idx = i-1; currentSeats[idx] = !currentSeats[idx]; s.classList.toggle('selected', currentSeats[idx]);
+        });
+        seatsGrid.appendChild(s);
+      }
+      document.getElementById('seatsWrap').style.display='';
+    });
+
+    document.getElementById('bookSelected').addEventListener('click', ()=>{
+      const routeId = routeSelect.value; const date = document.getElementById('tripDate').value;
+      if(!date) { alert('Вкажіть дату поїздки'); return }
+      const seatsToBook = [];
+      currentSeats.forEach((sel, idx)=>{ if(sel) seatsToBook.push(idx+1); });
+      if(!seatsToBook.length){ alert('Не вибрано жодного місця'); return }
+
+      const passenger = prompt('Імʼя пасажира для броні (можна одне імʼя для всіх):','');
+      bookings.push({ routeId, date, seats: seatsToBook.slice(), passengerName: passenger||'Гість' });
+      localStorage.setItem('bookings', JSON.stringify(bookings));
+      document.getElementById('bookingSaved').innerHTML = `Заброньовано місць: ${seatsToBook.length} (${seatsToBook.join(', ')})`;
+ 
+      document.getElementById('loadSeats').click();
+    });
+
+    document.getElementById('viewBookings').addEventListener('click', ()=>{
+      const v = document.getElementById('bookView'); v.style.display = v.style.display==='none'? '' : 'none'; renderBookings();
+    });
+
+    function renderBookings(){
+      const list = document.getElementById('bookList'); list.innerHTML = '';
+      const data = JSON.parse(localStorage.getItem('bookings')||'[]').concat(bookings).slice(0,1000);
+      if(!data.length){ list.innerHTML='<small>Нема броней</small>'; return }
+      data.forEach((b,i)=>{
+        const routeName = (routes.find(r=>r.id===b.routeId)||{}).name || b.routeId;
+        const el = document.createElement('div'); el.style.padding='6px 0';
+        el.innerHTML = `<b>${i+1}. ${routeName}</b> <small>(${b.date})</small><div>Місця: ${b.seats.join(', ')}</div><div>Пасажир: ${b.passengerName||'-'}</div>`;
+        list.appendChild(el);
+      });
+    }
+
+    try{ const persistedB = JSON.parse(localStorage.getItem('bookings')||'[]'); if(persistedB.length) persistedB.forEach(x=>bookings.push(x)); }catch(e){}
+
+    document.getElementById('groupSelect').value = Object.keys(groups)[0];
+    routeSelect.value = routes[0].id;
+
+    document.addEventListener('keydown', (e)=>{ if(e.ctrlKey && e.key.toLowerCase()==='e'){ console.log('ATT', JSON.stringify(attendances, null,2)); console.log('BOOK', JSON.stringify(bookings, null,2)); alert('Дані виведені в консоль'); } });
+  </script>
+</body>
+</html>
